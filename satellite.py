@@ -1,10 +1,11 @@
 """This module include Satellite class"""
 from vpython import sphere, vector, pi
+import math
 
 
 class Satellite:
     def __init__(self, diameter, distance_to_planet, rotation_period_in_hours, orbital_period_in_days, texture, mass,
-                 planet):
+                 planet, inclination_deg=5.145):
         try:
             self.radius = diameter / 2
             self.distance_to_planet = distance_to_planet
@@ -13,11 +14,28 @@ class Satellite:
             self.texture = texture
             self.mass = mass
             self.planet = planet
-            self.obj = sphere(radius=self.radius * self.planet.planet_scale,
-                              pos=vector(self.planet.obj.pos.x - self.distance_to_planet * self.planet.distance_scale -
-                                         self.planet.radius * self.planet.planet_scale -
-                                         self.radius * self.planet.planet_scale,
-                                         0, 0), texture=self.texture)
+
+            # Moon's orbit is inclined ~5.145° relative to the ecliptic
+            # We add this on top of the parent planet's inclination
+            self.inclination = math.radians(inclination_deg)
+
+            # Moon orbit axis: slightly tilted relative to planet's orbit axis
+            planet_inc = planet.inclination
+            self.orbit_axis = vector(
+                math.sin(planet_inc + self.inclination),
+                math.cos(planet_inc + self.inclination),
+                0
+            )
+
+            # Initial position offset from planet along X axis
+            dist = (self.distance_to_planet * self.planet.distance_scale +
+                    self.planet.radius * self.planet.planet_scale +
+                    self.radius * self.planet.planet_scale)
+            self.obj = sphere(
+                radius=self.radius * self.planet.planet_scale,
+                pos=vector(self.planet.obj.pos.x - dist, self.planet.obj.pos.y, self.planet.obj.pos.z),
+                texture=self.texture
+            )
         except TypeError:
             print("TypeError: wrong arguments type!!")
         except ZeroDivisionError:
@@ -31,19 +49,21 @@ class Satellite:
         """Method that rotates satellite"""
         try:
             self.obj.rotate(angle=self.rotation_speed * self.planet.time_scale / self.planet.refresh_rate,
-                            axis=vector(0, 1, 0))
+                            axis=self.orbit_axis)
         except ZeroDivisionError:
             print("ERROR: REFRESH_RATE is 0")
         except (AttributeError, TypeError):
             print("ERROR: wrong arguments type while initializing!!")
 
     def rotate_orbit(self):
-        """Method that rotates satellite around a planet (including rotation around a star)"""
+        """Method that rotates satellite around a planet (including rotation around a star) with 3D inclination"""
         try:
+            # First follow the planet around the sun (using planet's orbit axis)
             self.obj.rotate(angle=self.planet.orbit_speed * self.planet.time_scale / self.planet.refresh_rate,
-                            axis=vector(0, 1, 0), origin=self.planet.star.obj.pos)
+                            axis=self.planet.orbit_axis, origin=self.planet.star.obj.pos)
+            # Then orbit the planet on the moon's own inclined orbit axis
             self.obj.rotate(angle=self.orbit_speed * self.planet.time_scale / self.planet.refresh_rate,
-                            axis=vector(0, 1, 0), origin=self.planet.obj.pos)
+                            axis=self.orbit_axis, origin=self.planet.obj.pos)
 
         except ZeroDivisionError:
             print("ERROR: REFRESH_RATE is 0")
